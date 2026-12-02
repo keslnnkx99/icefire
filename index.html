@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<meta name="theme-color" content="#141024"/>
+<title>冰与火 · 三人闯关</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;background:#0b0814;overflow:hidden;color:#fff;user-select:none;-webkit-user-select:none;
+    touch-action:none;overscroll-behavior:none;font-family:"PingFang SC","Noto Sans SC",system-ui,sans-serif}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  canvas{display:block;border-radius:12px;box-shadow:0 12px 50px rgba(0,0,0,.65)}
+  #top{position:fixed;top:max(8px,env(safe-area-inset-top));right:10px;display:flex;gap:8px;z-index:8}
+  .chip{border:1px solid rgba(255,255,255,.22);background:rgba(20,14,36,.62);color:#fff;padding:8px 13px;
+    border-radius:999px;font-size:14px;line-height:1;backdrop-filter:blur(6px)}
+  .chip:active{background:rgba(255,255,255,.25)}
+  #pads{position:fixed;inset:0;pointer-events:none;z-index:6}
+  .pad{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));display:grid;gap:6px;
+    grid-template-columns:repeat(3,var(--b));grid-template-rows:repeat(2,var(--b));--b:clamp(46px,12vmin,70px);
+    pointer-events:auto}
+  .pad.p0{left:max(8px,env(safe-area-inset-left))}
+  .pad.p1{right:max(8px,env(safe-area-inset-right))}
+  .pad.p2{left:50%;transform:translateX(-50%);--b:clamp(40px,10vmin,58px)}
+  .btn{width:var(--b);height:var(--b);border-radius:50%;border:1.5px solid rgba(255,255,255,.3);
+    background:rgba(255,255,255,.13);color:rgba(255,255,255,.92);font-size:calc(var(--b)*.42);line-height:1;
+    display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);transition:transform .06s}
+  .btn.on{background:rgba(255,255,255,.42);transform:scale(.93)}
+  .pad .up{grid-column:2;grid-row:1}
+  .pad .l{grid-column:1;grid-row:2}
+  .pad .r{grid-column:3;grid-row:2}
+  #legend{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);font-size:12px;color:rgba(255,255,255,.45);
+    z-index:4;pointer-events:none;white-space:nowrap;display:none}
+  .screen{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;
+    background:rgba(8,5,16,.82);backdrop-filter:blur(6px);padding:18px}
+  .screen.show{display:flex}
+  .panel{width:min(520px,92vw);background:linear-gradient(180deg,#241a3d,#1a1229);border:1px solid rgba(255,255,255,.14);
+    border-radius:20px;padding:22px 20px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .panel h1{font-size:22px;letter-spacing:1px;margin-bottom:4px}
+  .panel .sub{font-size:12px;color:rgba(255,255,255,.5);margin-bottom:16px}
+  .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+  .modes button{padding:14px 6px;border-radius:14px;border:1px solid rgba(255,255,255,.16);color:#fff;
+    background:rgba(255,255,255,.07);font-size:15px;font-weight:600}
+  .modes button small{display:block;font-size:11px;font-weight:400;color:rgba(255,255,255,.5);margin-top:4px}
+  .modes button:active{background:rgba(255,255,255,.2)}
+  .modes button.m1{border-color:rgba(255,122,69,.55)}
+  .modes button.m2{border-color:rgba(79,195,247,.55)}
+  .modes button.m3{border-color:rgba(126,224,129,.55)}
+  .levelrow{display:flex;gap:8px;justify-content:center;margin-bottom:14px}
+  .levelrow button{width:44px;height:38px;border-radius:11px;border:1px solid rgba(255,255,255,.16);
+    background:rgba(255,255,255,.06);color:#fff;font-size:14px}
+  .levelrow button.sel{background:rgba(255,220,150,.22);border-color:rgba(255,220,150,.7);color:#ffe8b0}
+  .tips{font-size:12px;line-height:1.7;color:rgba(255,255,255,.55)}
+  .tips b{color:rgba(255,255,255,.8);font-weight:600}
+  .winbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+  .winbtns button{padding:13px;border-radius:13px;border:1px solid rgba(255,255,255,.18);
+    background:rgba(255,255,255,.08);color:#fff;font-size:15px}
+  .winbtns button.main{background:linear-gradient(180deg,#ffcf7a,#e8892f);color:#2b1600;font-weight:700;border:none}
+  #rotate{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;
+    background:#0b0814;font-size:16px;color:rgba(255,255,255,.7);text-align:center;line-height:2}
+  @media (orientation:portrait) and (pointer:coarse){#rotate{display:flex}}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv"></canvas></div>
+
+<div id="top">
+  <button class="chip" id="menuBtn">菜单</button>
+  <button class="chip" id="again">重来</button>
+  <button class="chip" id="mute">🔊</button>
+  <button class="chip" id="full" style="display:none">全屏</button>
+</div>
+
+<div id="pads"></div>
+<div id="legend">A / D / W　·　← / → / ↑　·　J / L / I　　｜　R 重来　ESC 菜单</div>
+
+<div class="screen" id="menu">
+  <div class="panel">
+    <h1>冰与火 · 闯关</h1>
+    <div class="sub">三个人，三种体质，一起到门口</div>
+    <div class="modes">
+      <button class="m1" data-mode="1">单人<small>火娃</small></button>
+      <button class="m2" data-mode="2">双人<small>火 + 水</small></button>
+      <button class="m3" data-mode="3">三人<small>火 + 水 + 叶</small></button>
+    </div>
+    <div class="levelrow" id="levelPick">
+      <button class="sel" data-lv="0">1</button>
+      <button data-lv="1">2</button>
+      <button data-lv="2">3</button>
+    </div>
+    <p class="tips">
+      <b>手机</b>：横屏，人数决定出现几个方向盘<br>
+      <b>电脑</b>：火 A/D/W　水 ←/→/↑　叶 J/L/I　R 重来
+    </p>
+  </div>
+</div>
+
+<div class="screen" id="win">
+  <div class="panel">
+    <h1 id="winTitle">过关！</h1>
+    <div class="sub" id="winSub"></div>
+    <div class="winbtns">
+      <button id="winNext" class="main">下一关</button>
+      <button id="winRetry">重玩这关</button>
+    </div>
+  </div>
+</div>
+
+<div id="rotate">请把手机横过来玩<br><span style="font-size:13px;opacity:.6">横屏后会自动开始</span></div>
+
+<script>
+(() => {
+'use strict';
+
+// ---------------------------------------------------------------- 画布
+const T = 30, COLS = 32, ROWS = 18, W = COLS * T, H = ROWS * T;
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+let DPR = 1;
+
+function fit() {
+  const s = Math.min(window.innerWidth / W, window.innerHeight / H) * 0.97;
+  const cw = Math.round(W * s), ch = Math.round(H * s);
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  cv.style.width = cw + 'px';
+  cv.style.height = ch + 'px';
+  cv.width = Math.round(cw * DPR);
+  cv.height = Math.round(ch * DPR);
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+}
+addEventListener('resize', fit);
+addEventListener('orientationchange', () => setTimeout(fit, 150));
+
+const TOUCH = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+
+// ---------------------------------------------------------------- 声音
+let AC = null, muted = false;
+function audio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+function tone(freq, dur, type = 'sine', vol = .05, slide = 0) {
+  if (!AC || muted) return;
+  const t = AC.currentTime;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(AC.destination);
+  o.start(t); o.stop(t + dur + .02);
+}
+const SFX = {
+  jump: () => tone(520, .12, 'triangle', .035, 180),
+  land: () => tone(180, .06, 'sine', .025),
+  gem:  () => { tone(880, .09, 'sine', .045); setTimeout(() => tone(1320, .12, 'sine', .045), 70); },
+  gate: () => { tone(240, .10, 'square', .03); setTimeout(() => tone(460, .2, 'square', .03), 90); },
+  lock: () => tone(160, .16, 'square', .03, -60),
+  die:  () => tone(300, .35, 'sawtooth', .05, -220),
+  win:  () => [0, 120, 240, 400].forEach((d, i) => setTimeout(() => tone([660, 880, 990, 1320][i], .18, 'triangle', .045), d))
+};
+
+// ---------------------------------------------------------------- 角色
+const ROLES = {
+  fire:  { name: '火娃', main: '#ff7a45', dark: '#b83c0a', glow: '#ffd166', immune: 'L', gem: 'r', gemColor: '#ff5470' },
+  water: { name: '水娃', main: '#4fc3f7', dark: '#0b5c96', glow: '#b3ecff', immune: 'W', gem: 'b', gemColor: '#4fc3f7' },
+  leaf:  { name: '叶娃', main: '#7ee081', dark: '#2f7a34', glow: '#d9ffb0', immune: 'G', gem: 'g', gemColor: '#7ee081' }
+};
+const PARTIES = { 1: ['fire'], 2: ['fire', 'water'], 3: ['fire', 'water', 'leaf'] };
+const KEYS = [['a', 'd', 'w'], ['arrowleft', 'arrowright', 'arrowup'], ['j', 'l', 'i']];
+
+// ---------------------------------------------------------------- 关卡
+function build(o) {
+  const g = Array.from({ length: ROWS }, () => Array(COLS).fill('.'));
+  const put = (x, y, c) => { if (x >= 0 && x < COLS && y >= 0 && y < ROWS) g[y][x] = c; };
+  for (let y = 0; y < 2; y++) for (let x = 0; x < COLS; x++) put(x, y, '#');
+  for (let y = 0; y < ROWS; y++) { put(0, y, '#'); put(COLS - 1, y, '#'); }
+  for (let y = 16; y < ROWS; y++) for (let x = 1; x < COLS - 1; x++) put(x, y, '#');
+  (o.pits || []).forEach(p => {
+    for (let x = p.x; x < p.x + p.w; x++) for (let y = 16; y < ROWS; y++) put(x, y, p.t);
+  });
+  (o.rects || []).forEach(r => {
+    for (let x = r.x; x < r.x + r.w; x++) for (let y = r.y; y < r.y + (r.h || 1); y++) put(x, y, r.t || '#');
+  });
+  (o.switches || []).forEach(s => put(s.x, s.y, 'S'));
+  (o.gates || []).forEach(s => put(s.x, s.y, 'T'));
+  (o.gems || []).forEach(s => put(s.x, s.y, s.t));
+  return {
+    name: o.name, hint: o.hint, grid: g, lock: !!o.lock,
+    spawns: o.spawns, doors: o.doors,
+    gems: (o.gems || []).map(s => ({ x: s.x, y: s.y, t: s.t, got: false })),
+    switches: (o.switches || []).map(s => ({ x: s.x, y: s.y, on: false })),
+    gates: (o.gates || []).map(s => ({ x: s.x, y: s.y }))
+  };
+}
+
+const LEVELS = [
+  build({
+    name: '第 1 关 · 热身',
+    hint: '各自走自己的路：火踩岩浆，水踩水池，叶踩酸液',
+    pits: [{ x: 7, w: 3, t: 'L' }, { x: 14, w: 3, t: 'G' }, { x: 21, w: 3, t: 'W' }],
+    rects: [
+      { x: 5, y: 13, w: 5, h: 1 }, { x: 12, y: 13, w: 5, h: 1 },
+      { x: 19, y: 13, w: 5, h: 1 }, { x: 26, y: 13, w: 4, h: 1 },
+      { x: 21, y: 10, w: 5, h: 1 }
+    ],
+    gems: [{ x: 7, y: 12, t: 'r' }, { x: 14, y: 12, t: 'g' }, { x: 21, y: 12, t: 'b' }],
+    spawns: { fire: [1, 15], water: [2, 15], leaf: [3, 15] },
+    doors: { fire: [22, 9], water: [23, 9], leaf: [24, 9] }
+  }),
+  build({
+    name: '第 2 关 · 登塔',
+    hint: '先有人去踩开关，三扇门才会开',
+    lock: true,
+    pits: [{ x: 4, w: 3, t: 'L' }, { x: 14, w: 3, t: 'W' }, { x: 24, w: 3, t: 'G' }],
+    rects: [
+      { x: 2, y: 13, w: 4, h: 1 }, { x: 12, y: 13, w: 4, h: 1 }, { x: 22, y: 13, w: 4, h: 1 },
+      { x: 27, y: 13, w: 3, h: 1 },
+      { x: 6, y: 10, w: 5, h: 1 }, { x: 16, y: 10, w: 5, h: 1 }, { x: 22, y: 10, w: 5, h: 1 },
+      { x: 10, y: 7, w: 6, h: 1 }, { x: 18, y: 7, w: 5, h: 1 }
+    ],
+    switches: [{ x: 8, y: 9 }],
+    gems: [{ x: 3, y: 12, t: 'r' }, { x: 13, y: 12, t: 'b' }, { x: 23, y: 12, t: 'g' },
+           { x: 17, y: 9, t: 'r' }, { x: 24, y: 9, t: 'b' }],
+    spawns: { fire: [1, 15], water: [2, 15], leaf: [3, 15] },
+    doors: { fire: [19, 6], water: [20, 6], leaf: [21, 6] }
+  }),
+  build({
+    name: '第 3 关 · 深井',
+    hint: '平台更窄，掉下去就重来；开关在左边塔上',
+    lock: true,
+    pits: [{ x: 5, w: 3, t: 'L' }, { x: 13, w: 3, t: 'G' }, { x: 21, w: 3, t: 'W' }],
+    rects: [
+      { x: 3, y: 13, w: 3, h: 1 }, { x: 11, y: 13, w: 3, h: 1 },
+      { x: 19, y: 13, w: 3, h: 1 }, { x: 27, y: 13, w: 3, h: 1 },
+      { x: 6, y: 10, w: 4, h: 1 }, { x: 15, y: 10, w: 4, h: 1 }, { x: 23, y: 10, w: 4, h: 1 },
+      { x: 9, y: 7, w: 6, h: 1 }, { x: 17, y: 7, w: 5, h: 1 }
+    ],
+    switches: [{ x: 7, y: 9 }],
+    gems: [{ x: 4, y: 12, t: 'r' }, { x: 12, y: 12, t: 'g' }, { x: 20, y: 12, t: 'b' },
+           { x: 16, y: 9, t: 'r' }, { x: 24, y: 9, t: 'b' }],
+    spawns: { fire: [1, 15], water: [2, 15], leaf: [3, 15] },
+    doors: { fire: [18, 6], water: [19, 6], leaf: [20, 6] }
+  })
+];
+
+// ---------------------------------------------------------------- 状态
+const G = {
+  mode: 2, party: PARTIES[2], li: 0, lv: LEVELS[0], players: [], parts: [],
+  state: 'menu', t: 0, deathT: 0, shake: 0, hintT: 5,
+  unlocked: false, gateOpen: false, gateAnim: 0, doors: {}, deaths: 0, winT: 0, started: false
+};
+let staticLayer = null;
+const PAD = 26, PH = 36;
+
+function makePlayer(role, tile) {
+  const [tx, ty] = tile;
+  return {
+    role, w: PAD, h: PH,
+    x: tx * T + (T - PAD) / 2, y: (ty + 1) * T - PH,
+    sx: tx * T + (T - PAD) / 2, sy: (ty + 1) * T - PH,
+    vx: 0, vy: 0, onGround: false, coyote: 0, buf: 0,
+    face: 1, alive: true, squash: 0, blink: Math.random() * 3
+  };
+}
+
+function loadLevel(i) {
+  G.li = i; G.lv = LEVELS[i];
+  G.party = PARTIES[G.mode];
+  G.players = G.party.map(r => makePlayer(r, G.lv.spawns[r]));
+  G.parts = [];
+  G.state = 'play'; G.t = 0; G.shake = 0; G.hintT = 4.5;
+  G.unlocked = !G.lv.lock; G.gateOpen = false; G.gateAnim = 0; G.winT = 0;
+  G.doors = {};
+  G.party.forEach(r => G.doors[r] = false);
+  G.lv.gems.forEach(g => g.got = false);
+  G.lv.switches.forEach(s => s.on = false);
+  staticLayer = null;
+  buildPads();
+}
+
+function startGame(mode, levelIdx, keepDeaths) {
+  G.mode = mode;
+  if (!keepDeaths) G.deaths = 0;
+  closeScreens();
+  loadLevel(levelIdx);
+  G.started = true;
+}
+
+function restart() { if (G.started) { G.deaths = 0; loadLevel(G.li); } }
+
+// ---------------------------------------------------------------- 触屏方向盘
+function buildPads() {
+  const pads = $('pads');
+  pads.innerHTML = '';
+  if (!TOUCH) return;
+  G.party.forEach((role, i) => {
+    const el = document.createElement('div');
+    el.className = 'pad p' + i;
+    el.innerHTML = `<button class="btn up" data-p="${role}" data-k="j">▲</button>
+      <button class="btn l" data-p="${role}" data-k="l">◀</button>
+      <button class="btn r" data-p="${role}" data-k="r">▶</button>`;
+    pads.appendChild(el);
+    el.querySelectorAll('.btn').forEach(b => bind(b));
+  });
+}
+function bind(b) {
+  const p = b.dataset.p, k = b.dataset.k;
+  const on = e => { e.preventDefault(); touch[p][k] = 1; b.classList.add('on'); audio(); };
+  const off = e => { e.preventDefault(); touch[p][k] = 0; b.classList.remove('on'); };
+  b.addEventListener('pointerdown', on);
+  b.addEventListener('pointerup', off);
+  b.addEventListener('pointercancel', off);
+  b.addEventListener('pointerleave', off);
+}
+
+// ---------------------------------------------------------------- 输入
+const kd = Object.create(null);
+const touch = { fire: { l: 0, r: 0, j: 0 }, water: { l: 0, r: 0, j: 0 }, leaf: { l: 0, r: 0, j: 0 } };
+
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  kd[k] = 1;
+  if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
+  audio();
+  if (k === 'r') restart();
+  if (k === 'escape') showMenu();
+});
+addEventListener('keyup', e => { kd[e.key.toLowerCase()] = 0; });
+
+function input(role, idx) {
+  const k = KEYS[idx] || KEYS[0], t = touch[role];
+  return {
+    l: (t.l || kd[k[0]]) ? 1 : 0,
+    r: (t.r || kd[k[1]]) ? 1 : 0,
+    j: (t.j || kd[k[2]]) ? 1 : 0
+  };
+}
+
+// ---------------------------------------------------------------- 地形
+function at(tx, ty) {
+  if (ty < 0 || ty >= ROWS) return '.';
+  if (tx < 0 || tx >= COLS) return '#';
+  return G.lv.grid[ty][tx];
+}
+function solidFor(role, tx, ty) {
+  const c = at(tx, ty);
+  if (c === '#') return true;
+  if (c === 'L') return role === 'fire';
+  if (c === 'W') return role === 'water';
+  if (c === 'G') return role === 'leaf';
+  if (c === 'T') return !G.gateOpen;
+  return false;
+}
+function deadlyFor(role, tx, ty) {
+  const c = at(tx, ty);
+  if (c === 'L') return role !== 'fire';
+  if (c === 'W') return role !== 'water';
+  if (c === 'G') return role !== 'leaf';
+  return false;
+}
+
+// ---------------------------------------------------------------- 物理
+function stepPlayer(p, inp, dt) {
+  if (!p.alive) return;
+  const ACC = 1900, MAXV = 215, FRIC = 2400, GRAV = 2100, JUMP = -665;
+  let dir = (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
+  if (dir) { p.vx += dir * ACC * dt; p.face = dir; }
+  else { const f = FRIC * dt; p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f; }
+  p.vx = Math.max(-MAXV, Math.min(MAXV, p.vx));
+
+  p.coyote = p.onGround ? 0.09 : Math.max(0, p.coyote - dt);
+  p.buf = inp.j ? 0.10 : Math.max(0, p.buf - dt);
+  if (p.buf > 0 && p.coyote > 0) {
+    p.vy = JUMP; p.onGround = false; p.coyote = 0; p.buf = 0; p.squash = -0.5; SFX.jump();
+  }
+  if (!inp.j && p.vy < -220) p.vy = -220;
+  p.vy = Math.min(900, p.vy + GRAV * dt);
+
+  p.x += p.vx * dt;
+  {
+    const y0 = Math.floor(p.y / T), y1 = Math.floor((p.y + p.h - 0.01) / T);
+    if (p.vx > 0) {
+      const tx = Math.floor((p.x + p.w - 0.01) / T);
+      for (let ty = y0; ty <= y1; ty++) if (solidFor(p.role, tx, ty)) { p.x = tx * T - p.w; p.vx = 0; break; }
+    } else if (p.vx < 0) {
+      const tx = Math.floor(p.x / T);
+      for (let ty = y0; ty <= y1; ty++) if (solidFor(p.role, tx, ty)) { p.x = (tx + 1) * T; p.vx = 0; break; }
+    }
+  }
+  const wasGround = p.onGround;
+  p.onGround = false;
+  p.y += p.vy * dt;
+  {
+    const x0 = Math.floor(p.x / T), x1 = Math.floor((p.x + p.w - 0.01) / T);
+    if (p.vy > 0) {
+      const ty = Math.floor((p.y + p.h - 0.01) / T);
+      let hit = false;
+      for (let tx = x0; tx <= x1; tx++) if (solidFor(p.role, tx, ty)) hit = true;
+      if (hit) { p.y = ty * T - p.h; p.vy = 0; p.onGround = true; }
+      if (hit && !wasGround) { p.squash = 0.6; SFX.land(); dust(p); }
+    } else if (p.vy < 0) {
+      const ty = Math.floor(p.y / T);
+      for (let tx = x0; tx <= x1; tx++) if (solidFor(p.role, tx, ty)) { p.y = (ty + 1) * T; p.vy = 0; break; }
+    }
+  }
+  p.squash += (0 - p.squash) * Math.min(1, dt * 10);
+  p.blink -= dt;
+
+  const ix = p.x + 5, iy = p.y + 5, iw = p.w - 10, ih = p.h - 10;
+  for (let ty = Math.floor(iy / T); ty <= Math.floor((iy + ih) / T); ty++) {
+    for (let tx = Math.floor(ix / T); tx <= Math.floor((ix + iw) / T); tx++) {
+      if (deadlyFor(p.role, tx, ty)) return die(p);
+    }
+  }
+  for (const g of G.lv.gems) {
+    if (g.got || g.t !== ROLES[p.role].gem) continue;
+    const gx = g.x * T + T / 2, gy = g.y * T + T / 2;
+    if (Math.abs((p.x + p.w / 2) - gx) < 20 && Math.abs((p.y + p.h / 2) - gy) < 24) {
+      g.got = true; SFX.gem(); burst(gx, gy, ROLES[p.role].gemColor, 14);
+    }
+  }
+  for (const s of G.lv.switches) {
+    if (s.on) continue;
+    if (rectHit(p, s.x * T, s.y * T + 8, T, T - 8)) {
+      s.on = true; G.unlocked = true; G.gateOpen = true; SFX.gate();
+      burst(s.x * T + T / 2, s.y * T + T / 2, '#ffe08a', 18);
+    }
+  }
+  const door = G.lv.doors[p.role];
+  if (door && !G.doors[p.role]) {
+    if (!G.unlocked) {
+      if (rectHit(p, door[0] * T - 4, door[1] * T - 20, T + 8, T + 20) && Math.random() < .08) SFX.lock();
+    } else if (rectHit(p, door[0] * T - 4, door[1] * T - 20, T + 8, T + 20)) {
+      G.doors[p.role] = true;
+      burst(door[0] * T + T / 2, door[1] * T, ROLES[p.role].gemColor, 22);
+      SFX.gem();
+      if (G.party.every(r => G.doors[r])) {
+        G.state = 'win'; G.winT = 0; SFX.win();
+        for (let i = 0; i < 70; i++) {
+          burst(W / 2 + (Math.random() - .5) * W * .7, H * .45 + (Math.random() - .5) * 140,
+                ['#ffd166', '#ff7a3d', '#4fc3f7', '#7ee081', '#ff5470'][i % 5], 5);
+        }
+        setTimeout(showWin, 900);
+      }
+    }
+  }
+}
+
+function rectHit(p, x, y, w, h) {
+  return p.x < x + w && p.x + p.w > x && p.y < y + h && p.y + p.h > y;
+}
+function die(p) {
+  if (!p.alive) return;
+  p.alive = false; G.deaths++;
+  G.state = 'dead'; G.deathT = 0; G.shake = 12;
+  SFX.die();
+  burst(p.x + p.w / 2, p.y + p.h / 2, ROLES[p.role].gemColor, 26);
+}
+function dust(p) {
+  for (let i = 0; i < 5; i++) {
+    G.parts.push({ x: p.x + p.w / 2, y: p.y + p.h, vx: (Math.random() - .5) * 90, vy: -Math.random() * 60,
+      life: .5, max: .5, r: 2 + Math.random() * 2, c: '#cfc6e8' });
+  }
+}
+function burst(x, y, c, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 200;
+    G.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, life: .8, max: .8, r: 2 + Math.random() * 3, c });
+  }
+}
+
+// ---------------------------------------------------------------- 静态层
+function hash(x, y) { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); }
+
+function buildStatic() {
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const bg = x.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#171131'); bg.addColorStop(.55, '#221938'); bg.addColorStop(1, '#2b1d44');
+  x.fillStyle = bg; x.fillRect(0, 0, W, H);
+
+  for (let i = 0; i < 46; i++) {
+    const px = hash(i, 7) * W, py = hash(i, 13) * H * .85, r = 6 + hash(i, 21) * 30;
+    const g = x.createRadialGradient(px, py, 0, px, py, r);
+    g.addColorStop(0, 'rgba(120,160,255,.09)');
+    g.addColorStop(1, 'rgba(120,160,255,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+  }
+  for (let i = 0; i < 6; i++) {
+    const px = 40 + i * 170 + hash(i, 2) * 40, w = 26 + hash(i, 4) * 26;
+    const g2 = x.createLinearGradient(px, 0, px + w, 0);
+    g2.addColorStop(0, 'rgba(90,110,190,0)');
+    g2.addColorStop(.5, 'rgba(110,130,220,.10)');
+    g2.addColorStop(1, 'rgba(90,110,190,0)');
+    x.fillStyle = g2; x.fillRect(px, 90, w, H - 160);
+  }
+
+  for (let ty = 0; ty < ROWS; ty++) {
+    for (let tx = 0; tx < COLS; tx++) {
+      if (at(tx, ty) !== '#') continue;
+      const px = tx * T, py = ty * T, n = hash(tx, ty);
+      x.fillStyle = '#39325c'; x.fillRect(px, py, T, T);
+      x.fillStyle = `rgba(255,255,255,${0.03 + n * 0.05})`;
+      x.fillRect(px + 2, py + 2, T - 4, T - 4);
+      if (at(tx, ty - 1) === '.') {
+        x.fillStyle = '#574c80';
+        x.beginPath();
+        if (x.roundRect) { x.roundRect(px, py, T, 9, 5); x.fill(); } else x.fillRect(px, py, T, 9);
+        x.fillStyle = 'rgba(190,205,255,.16)';
+        x.fillRect(px + 3, py + 2, T - 6, 2);
+      }
+      x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 1;
+      x.strokeRect(px + .5, py + .5, T - 1, T - 1);
+    }
+  }
+
+  for (let i = 0; i < 12; i++) {
+    const px = 14 + hash(i, 31) * (W - 28), py = 60 + hash(i, 37) * (H - 150);
+    if (at(Math.floor(px / T), Math.floor(py / T)) === '#') continue;
+    const r = 4 + hash(i, 41) * 5;
+    const g3 = x.createRadialGradient(px, py, 0, px, py, r * 4);
+    g3.addColorStop(0, 'rgba(140,210,255,.30)');
+    g3.addColorStop(1, 'rgba(140,210,255,0)');
+    x.fillStyle = g3; x.beginPath(); x.arc(px, py, r * 4, 0, 7); x.fill();
+    x.fillStyle = 'rgba(190,235,255,.5)';
+    x.beginPath(); x.moveTo(px, py - r); x.lineTo(px + r * .7, py); x.lineTo(px, py + r); x.lineTo(px - r * .7, py);
+    x.closePath(); x.fill();
+  }
+  const mist = x.createLinearGradient(0, H - 120, 0, H);
+  mist.addColorStop(0, 'rgba(60,40,90,0)'); mist.addColorStop(1, 'rgba(120,90,170,.22)');
+  x.fillStyle = mist; x.fillRect(0, H - 120, W, 120);
+  return c;
+}
+
+// ---------------------------------------------------------------- 渲染
+function drawHazard(kind, tx, ty, time) {
+  const px = tx * T, py = ty * T;
+  const col = kind === 'L' ? ['#ff5a2e', '#ffb066', 'rgba(255,120,40,.55)']
+            : kind === 'W' ? ['#2f8fe0', '#8fd8ff', 'rgba(80,180,255,.5)']
+            :                ['#5fd06e', '#c6ff9a', 'rgba(110,230,120,.5)'];
+  const g = ctx.createLinearGradient(px, py, px, py + T);
+  g.addColorStop(0, col[1]); g.addColorStop(.35, col[0]); g.addColorStop(1, '#160e28');
+  ctx.fillStyle = g; ctx.fillRect(px, py, T, T);
+  const wave = Math.sin(time * 2.2 + tx * .7) * 2.2;
+  ctx.fillStyle = 'rgba(255,255,255,.30)';
+  ctx.beginPath();
+  ctx.moveTo(px, py + 3 + wave);
+  ctx.quadraticCurveTo(px + T / 2, py - 1 + wave * 1.6, px + T, py + 3 + wave);
+  ctx.lineTo(px + T, py + 7); ctx.lineTo(px, py + 7); ctx.closePath(); ctx.fill();
+  if (hash(tx, ty) > .55) {
+    const by = py + 14 + Math.sin(time * 1.6 + tx) * 6;
+    ctx.fillStyle = 'rgba(255,255,255,.2)';
+    ctx.beginPath(); ctx.arc(px + 8 + hash(tx, 3) * 14, by, 2 + hash(tx, 5) * 2, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = col[2];
+  ctx.globalAlpha = .22 + Math.sin(time * 3 + tx) * .08;
+  ctx.fillRect(px, py - 4, T, 6);
+  ctx.globalAlpha = 1;
+}
+
+function drawGem(g, time) {
+  if (g.got) return;
+  if (!G.party.some(r => ROLES[r].gem === g.t)) return;
+  const cx = g.x * T + T / 2, cy = g.y * T + T / 2 + Math.sin(time * 2 + g.x) * 3;
+  const color = g.t === 'r' ? ['#ffd0d8', '#ff5470', '#b3123a'] : g.t === 'b' ? ['#d6f2ff', '#4fc3f7', '#1565c0'] : ['#e6ffd0', '#7ee081', '#2f7a34'];
+  ctx.save(); ctx.translate(cx, cy);
+  const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 22);
+  glow.addColorStop(0, color[1] + '80'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, 22, 0, 7); ctx.fill();
+  ctx.rotate(Math.sin(time * 1.5 + g.x) * .18);
+  ctx.beginPath();
+  ctx.moveTo(0, -10); ctx.lineTo(8, 0); ctx.lineTo(0, 10); ctx.lineTo(-8, 0); ctx.closePath();
+  const gg = ctx.createLinearGradient(-8, -10, 8, 10);
+  gg.addColorStop(0, color[0]); gg.addColorStop(.5, color[1]); gg.addColorStop(1, color[2]);
+  ctx.fillStyle = gg; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+}
+
+function drawSwitch(s) {
+  const cx = s.x * T + T / 2, by = s.y * T + T - 4;
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  ctx.beginPath(); ctx.ellipse(cx, by + 2, 15, 5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = s.on ? '#ffe08a' : '#7b7296';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(cx - 12, by - 9, 24, 9, 3); else ctx.rect(cx - 12, by - 9, 24, 9);
+  ctx.fill();
+  ctx.strokeStyle = s.on ? '#fff3c4' : 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+  if (s.on) {
+    const g = ctx.createRadialGradient(cx, by - 6, 1, cx, by - 6, 22);
+    g.addColorStop(0, 'rgba(255,230,150,.45)'); g.addColorStop(1, 'rgba(255,230,150,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, by - 6, 22, 0, 7); ctx.fill();
+  }
+}
+
+function drawGates() {
+  const off = G.gateAnim * T * 3;
+  for (const g of G.lv.gates) {
+    const px = g.x * T, py = g.y * T;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(px, py - off, T, T); ctx.clip();
+    const gr = ctx.createLinearGradient(px, py, px + T, py);
+    gr.addColorStop(0, '#6b6488'); gr.addColorStop(.45, '#cfc8e6'); gr.addColorStop(1, '#6b6488');
+    ctx.fillStyle = gr; ctx.fillRect(px + 1, py - off, T - 2, T);
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
+    ctx.strokeRect(px + 1.5, py - off + .5, T - 3, T - 1);
+    ctx.restore();
+  }
+}
+
+function drawDoor(tx, ty, role, lit, time) {
+  const R = ROLES[role];
+  const cx = tx * T + T / 2, bottom = ty * T + T, top = bottom - 58;
+  ctx.save();
+  if (lit) {
+    const g = ctx.createRadialGradient(cx, bottom - 26, 4, cx, bottom - 26, 56);
+    g.addColorStop(0, R.main + '80'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, bottom - 26, 56, 0, 7); ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.moveTo(cx - 12, bottom);
+  ctx.lineTo(cx - 12, top + 14);
+  ctx.quadraticCurveTo(cx, top - 6, cx + 12, top + 14);
+  ctx.lineTo(cx + 12, bottom);
+  ctx.closePath();
+  ctx.fillStyle = lit ? R.main : 'rgba(26,19,42,.92)';
+  ctx.fill();
+  ctx.strokeStyle = lit ? '#fff' : R.dark; ctx.lineWidth = 3; ctx.stroke();
+  if (!lit) {
+    if (!G.unlocked) {
+      ctx.fillStyle = 'rgba(255,225,150,.85)';
+      ctx.fillRect(cx - 4, bottom - 38, 8, 7);
+      ctx.strokeStyle = 'rgba(255,225,150,.85)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, bottom - 38, 3.6, Math.PI, 0); ctx.stroke();
+    } else {
+      const pulse = .4 + Math.sin(time * 3) * .18;
+      ctx.fillStyle = `rgba(255,255,255,${pulse})`;
+      ctx.beginPath(); ctx.arc(cx, bottom - 34, 3.6, 0, 7); ctx.fill();
+    }
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    for (let i = 0; i < 3; i++) {
+      const yy = bottom - 12 - i * 12 - (time * 18 % 36);
+      ctx.beginPath(); ctx.arc(cx, yy, 2.2, 0, 7); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawPlayer(p, time) {
+  const cx = p.x + p.w / 2, by = p.y + p.h;
+  if (!p.alive) return;
+  const R = ROLES[p.role];
+  const sq = 1 + p.squash * .18;
+  ctx.save();
+  ctx.translate(cx, by);
+  ctx.scale(1 / sq, sq);
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(0, 1, 12, 4, 0, 0, 7); ctx.fill();
+
+  const g = ctx.createLinearGradient(0, -p.h, 0, 0);
+  g.addColorStop(0, R.glow); g.addColorStop(.45, R.main); g.addColorStop(1, R.dark);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(-p.w / 2, -p.h, p.w, p.h, 10); else ctx.rect(-p.w / 2, -p.h, p.w, p.h);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+  ctx.fillStyle = R.glow;
+  if (p.role === 'fire') {
+    for (let i = -1; i <= 1; i++) {
+      const hh = 10 + Math.sin(time * 9 + i * 1.7) * 4;
+      ctx.beginPath();
+      ctx.moveTo(i * 6 - 3.5, -p.h + 2);
+      ctx.quadraticCurveTo(i * 6, -p.h - hh, i * 6 + 3.5, -p.h + 2);
+      ctx.closePath(); ctx.fill();
+    }
+  } else if (p.role === 'water') {
+    ctx.beginPath();
+    ctx.moveTo(0, -p.h - 9 + Math.sin(time * 4) * 1.5);
+    ctx.quadraticCurveTo(8, -p.h + 2, 0, -p.h + 3);
+    ctx.quadraticCurveTo(-8, -p.h + 2, 0, -p.h - 9 + Math.sin(time * 4) * 1.5);
+    ctx.fill();
+  } else {
+    for (const s of [-1, 1]) {
+      ctx.save(); ctx.translate(s * 7, -p.h + 1); ctx.rotate(s * (0.7 + Math.sin(time * 3 + s) * .08));
+      ctx.beginPath(); ctx.ellipse(0, -6, 4, 8, 0, 0, 7); ctx.fill(); ctx.restore();
+    }
+  }
+
+  const look = p.face * 1.6, blink = p.blink < 0;
+  ctx.fillStyle = '#fff';
+  if (blink) {
+    ctx.fillRect(-6 + look, -20, 5, 1.6);
+    ctx.fillRect(2 + look, -20, 5, 1.6);
+  } else {
+    ctx.beginPath(); ctx.ellipse(-3.5 + look, -20, 3.4, 4.2, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(4.5 + look, -20, 3.4, 4.2, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#231b33';
+    ctx.beginPath(); ctx.arc(-3 + look * 1.4, -19.6, 1.9, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(5 + look * 1.4, -19.6, 1.9, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  ctx.beginPath(); ctx.ellipse(-8.5, -14, 2.4, 1.6, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(8.5, -14, 2.4, 1.6, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(30,18,36,.55)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(1, -14, 2.6, .25, Math.PI - .25); ctx.stroke();
+  ctx.restore();
+  if (p.blink <= -0.12) p.blink = 2 + Math.random() * 3;
+}
+
+function drawParts(dt) {
+  for (const q of G.parts) {
+    q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 420 * dt; q.life -= dt;
+    ctx.globalAlpha = Math.max(0, q.life / q.max);
+    ctx.fillStyle = q.c;
+    ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  G.parts = G.parts.filter(q => q.life > 0);
+}
+
+function hud(time) {
+  const lv = G.lv;
+  ctx.save();
+  ctx.textBaseline = 'top';
+  ctx.font = '600 16px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,.92)';
+  ctx.fillText(lv.name + (G.mode === 1 ? ' · 单人' : G.mode === 2 ? ' · 双人' : ' · 三人'), 16, 14);
+  ctx.font = '13px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  ctx.fillText(lv.hint + '　·　失误 ' + G.deaths, 16, 36);
+
+  let px = 16;
+  G.party.forEach(r => {
+    const R = ROLES[r];
+    const tot = lv.gems.filter(g => g.t === R.gem).length;
+    const got = lv.gems.filter(g => g.t === R.gem && g.got).length;
+    if (!tot) return;
+    ctx.fillStyle = R.gemColor;
+    ctx.beginPath();
+    ctx.moveTo(px, 62); ctx.lineTo(px + 5, 67); ctx.lineTo(px, 72); ctx.lineTo(px - 5, 67);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = got === tot ? 'rgba(160,255,190,.95)' : 'rgba(255,255,255,.75)';
+    ctx.font = '600 13px system-ui,sans-serif';
+    ctx.fillText(got + '/' + tot, px + 10, 60);
+    px += 56;
+  });
+
+  if (lv.lock && !G.unlocked) {
+    ctx.fillStyle = 'rgba(255,225,150,.9)';
+    ctx.font = '600 14px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
+    ctx.fillText('门还锁着 — 去踩金色开关', 16, 84);
+  }
+
+  if (!TOUCH && G.state === 'play') {
+    ctx.fillStyle = 'rgba(255,255,255,.42)';
+    ctx.font = '12px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
+    const txt = G.mode === 3 ? '火 A/D/W　水 ←/→/↑　叶 J/L/I' : G.mode === 2 ? '火 A/D/W　水 ←/→/↑' : '火 A/D/W';
+    ctx.fillText(txt + '　·　R 重来', 16, H - 26);
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- 主循环
+function render(time, dt) {
+  if (!staticLayer) staticLayer = buildStatic();
+  ctx.save();
+  if (G.shake > 0) {
+    ctx.translate((Math.random() - .5) * G.shake, (Math.random() - .5) * G.shake);
+    G.shake *= .86;
+    if (G.shake < .3) G.shake = 0;
+  }
+  ctx.drawImage(staticLayer, 0, 0, W, H);
+  for (let ty = 0; ty < ROWS; ty++) {
+    for (let tx = 0; tx < COLS; tx++) {
+      const c = at(tx, ty);
+      if (c === 'L' || c === 'W' || c === 'G') drawHazard(c, tx, ty, time);
+    }
+  }
+  drawGates();
+  G.party.forEach(r => {
+    const d = G.lv.doors[r];
+    if (d) drawDoor(d[0], d[1], r, G.doors[r], time);
+  });
+  G.lv.switches.forEach(drawSwitch);
+  G.lv.gems.forEach(g => drawGem(g, time));
+  for (const p of G.players) drawPlayer(p, time);
+  drawParts(dt);
+  hud(time);
+  if (G.state === 'dead') {
+    ctx.fillStyle = 'rgba(120,20,30,.15)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,.8)';
+    ctx.font = '700 30px "PingFang SC","Noto Sans SC",system-ui,sans-serif';
+    ctx.fillText('重来一次', W / 2, H / 2);
+    ctx.textAlign = 'left';
+  }
+  ctx.restore();
+}
+
+let last = performance.now();
+function loop(now) {
+  const raw = Math.min(.05, (now - last) / 1000);
+  last = now;
+  const time = now / 1000;
+
+  if (G.state === 'play' && G.started) {
+    G.t += raw;
+    if (G.hintT > 0) G.hintT -= raw;
+    const dt = 1 / 120;
+    let acc = raw;
+    while (acc >= dt) {
+      acc -= dt;
+      G.players.forEach((p, i) => stepPlayer(p, input(p.role, i), dt));
+    }
+    if (G.gateOpen && G.gateAnim < 1) G.gateAnim = Math.min(1, G.gateAnim + raw * 2.4);
+  } else if (G.state === 'dead') {
+    G.deathT += raw;
+    if (G.deathT > .85) {
+      for (const p of G.players) { p.x = p.sx; p.y = p.sy; p.vx = p.vy = 0; p.alive = true; }
+      G.state = 'play';
+    }
+  }
+  render(time, raw);
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- 界面
+function closeScreens() {
+  $('menu').classList.remove('show');
+  $('win').classList.remove('show');
+}
+function showMenu() {
+  G.started = false;
+  G.state = 'menu';
+  $('menu').classList.add('show');
+  $('win').classList.remove('show');
+}
+function showWin() {
+  if (G.state !== 'win') return;
+  $('winTitle').textContent = G.li === LEVELS.length - 1 ? '全部通关！' : '过关！';
+  $('winSub').textContent = `用时 ${G.t.toFixed(1)} 秒　·　失误 ${G.deaths} 次`;
+  $('winNext').textContent = G.li === LEVELS.length - 1 ? '回第一关' : '下一关';
+  $('win').classList.add('show');
+}
+
+$('menuBtn').addEventListener('click', () => { audio(); showMenu(); });
+if (!TOUCH) {
+  const fb = $('full');
+  fb.style.display = '';
+  fb.addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  });
+}
+$('again').addEventListener('click', () => { audio(); restart(); });
+$('mute').addEventListener('click', e => {
+  muted = !muted;
+  e.target.textContent = muted ? '🔇' : '🔊';
+  if (!muted) { audio(); tone(660, .1, 'sine', .05); }
+});
+document.querySelectorAll('#menu .modes button').forEach(b => {
+  b.addEventListener('click', () => {
+    audio();
+    const lv = Number(document.querySelector('#levelPick .sel').dataset.lv || 0);
+    startGame(Number(b.dataset.mode), lv);
+    if (TOUCH && window.innerHeight > window.innerWidth) {
+      // 竖屏时提示横屏，横过来自动继续
+      $('menu').classList.remove('show');
+    }
+  });
+});
+document.querySelectorAll('#levelPick button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#levelPick button').forEach(x => x.classList.remove('sel'));
+    b.classList.add('sel');
+  });
+});
+$('winNext').addEventListener('click', () => {
+  audio();
+  const next = G.li === LEVELS.length - 1 ? 0 : G.li + 1;
+  startGame(G.mode, next, true);
+});
+$('winRetry').addEventListener('click', () => { audio(); startGame(G.mode, G.li, true); });
+addEventListener('pointerdown', audio, { once: true });
+
+fit();
+buildPads();
+showMenu();
+window.__icefire = { G, LEVELS, loadLevel, startGame, restart, showMenu, start: (m, i) => startGame(m, i) };
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
